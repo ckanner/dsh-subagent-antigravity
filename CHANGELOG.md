@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4 — local compatibility fix
+
+- Read Schemastery volatile fields for every operation, keeping ACP and the default presets when omitted and honoring explicit empty preset lists.
+- Update headless tool visibility for existing and new Agents on preset or configuration changes. Use AgentToolRegistry on current DSH and step activation on 0.2.2. Recheck the executing Agent and stop owned ACP work when switching away from ACP.
+- Cover Loader updates, command and Typert defaults, real tool registries and disposal in integration tests.
+
 ## 0.3.3 — 2026-11-27
 
 - Classify inline `agy` executor-construction error banners emitted on `end_turn` with `usage.status === "unknown"` (e.g. `⚠ failed to construct executor: unknown model key ...: model not found`) as non-resumable failures (`ok: false`, `outcome: "failed"`, `session.resumable: false`) instead of silent successes, so orchestrators retire poisoned threads cleanly instead of looping resume retries.

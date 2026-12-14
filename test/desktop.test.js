@@ -37,18 +37,18 @@ test('fresh defaults apply only to future tasks; tools cannot widen permissions'
 test('published DSH schema/PTC contracts, direct command, committed preset and jobs',async()=>{
   const f=fixture(),oldHome=process.env.HOME;process.env.HOME=f.home
   const events=new Map(),tools=new Map(),commands=new Map(),jobs=new Map();let preset='daily'
-  const agent={id:'agent-1',session:{id:f.context.owner,header:{cwd:f.context.workspace,agentPreset:'daily'}},ctx:{tools:{register:tool=>tools.set(tool.name,tool)}}}
-  const ctx={commands:{register:command=>commands.set(command.name,command)},workingDirectory:{get:()=>f.context.workspace},on:(event,fn)=>events.set(event,fn),get:name=>name==='agentPresets'?{composedPreset:()=>preset}:name==='agents'?{get:()=>agent}:name==='jobs'?{start:spec=>{const id=randomUUID();jobs.set(id,spec.run({append(){},updateProgress(){}}));return id}}:undefined}
+  const agent={id:'agent-1',session:{id:f.context.owner,header:{cwd:f.context.workspace,agentPreset:'daily'}},ctx:{}}
+  const ctx={inject(keys,fn){if(keys.includes('tools'))fn({tools:{register:(tool,options)=>tools.set(tool.name,{...tool,...options})}})},commands:{register:command=>commands.set(command.name,command)},workingDirectory:{get:()=>f.context.workspace},on:(event,fn)=>events.set(event,fn),get:name=>name==='agentPresets'?{composedPreset:()=>preset}:name==='agents'?{get:()=>agent}:name==='jobs'?{start:spec=>{const id=randomUUID();jobs.set(id,spec.run({append(){},updateProgress(){}}));return id}}:undefined}
   try{
-    apply(ctx,f.config);events.get('agent/created')({agent});const tool=tools.get('subagent_antigravity');assert.ok(tool)
+    apply(ctx,f.config);const tool=tools.get('subagent_antigravity');assert.ok(tool.when({agent}))
     assertSupportedJsonSchema(tool.parameters);assertSupportedJsonSchema(tool.output.schema)
     assert.match(jsonSchemaToTs(tool.parameters),/prompt: string/);assert.match(jsonSchemaToTs(tool.output.schema),/jobId: string/)
     assert.match(jsonSchemaToTs(tool.parameters),/maxObservedAgents/);assert.match(jsonSchemaToTs(tool.parameters),/"swarm"/)
     assert.match(renderToolsSdk([{name:tool.name,description:tool.description,parameters:tool.parameters,output:tool.output.schema}]),/subagent_antigravity/)
     const start=await commands.get('antigravity').handler({agent,rawInput:JSON.stringify({version:1,action:'start',prompt:'direct'})});assert.equal(start.kind,'success')
-    const result=await tool.execute({prompt:'background',run_in_background:true},{});assert.equal(result.kind,'background');assert.equal((await jobs.get(result.jobId).done).status,'completed')
-    preset='other';await assert.rejects(()=>tool.execute({prompt:'forbidden'},{}),/current committed preset/)
-    preset='heavy';events.get('agent-preset/selected')(f.context.owner);assert.ok(tools.get('subagent_antigravity'))
+    const result=await tool.execute({prompt:'background',run_in_background:true},{agent});assert.equal(result.kind,'background');assert.equal((await jobs.get(result.jobId).done).status,'completed')
+    preset='other';assert.equal(tool.when({agent}),false);await assert.rejects(()=>tool.execute({prompt:'forbidden'},{agent}),/current committed preset/)
+    preset='heavy';assert.ok(tool.when({agent}))
   }finally{await events.get('dispose')?.();process.env.HOME=oldHome}
 })
 test('DSH defaults and per-call selections preserve native profiles and derive fixed effort from the selected model',async()=>{

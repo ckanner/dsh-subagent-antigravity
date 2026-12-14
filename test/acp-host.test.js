@@ -96,10 +96,8 @@ test('real Typert Client and Host authenticate ACP actions without appending com
   transport='headless'
   assert.equal((await binding.execute({version:2,action:'defaults'})).transport,'headless')
   await assert.rejects(service.action(agent,{version:2,action:'connect'}),/requires transport/)
-  const commands=new Map(),events=new Map(),tools=[]
+  const commands=new Map(),events=new Map()
   apply({inject(){},commands:{register:value=>commands.set(value.name,value)},workingDirectory:{get:()=>cwd},on:(name,fn)=>events.set(name,fn),get:name=>name==='antigravityAcp'?service:undefined},{})
-  events.get('agent/created')({agent:{...agent,ctx:{tools:{register:value=>tools.push(value)}}}})
-  assert.equal(tools.length,0)
   const command=commands.get('antigravity')
   assert.equal((await command.handler({agent,rawInput:JSON.stringify({version:1,action:'start',prompt:'never-dispatched'})})).kind,'error')
   assert.equal((await command.handler({agent,rawInput:JSON.stringify({version:2,action:'login-submit',input:'never-dispatched'})})).kind,'error')
@@ -123,13 +121,12 @@ test('real Typert Client and Host authenticate ACP actions without appending com
 
 test('a previously registered headless tool loses authority as soon as transport changes',async()=>{
   const config={transport:'headless',presets:['daily']},events=new Map(),tools=[]
-  const agent={id:'owner',session:{id:'owner',header:{agentPreset:'daily'}},ctx:{tools:{register:tool=>tools.push(tool)}}}
-  apply({inject(){},commands:{register(){}},workingDirectory:{get:()=>process.cwd()},on:(event,fn)=>events.set(event,fn)},config)
-  events.get('agent/created')({agent})
+  const agent={id:'owner',session:{id:'owner',header:{agentPreset:'daily'}},ctx:{}}
+  apply({inject(keys,fn){if(keys.includes('tools'))fn({tools:{register:(tool,options)=>tools.push({...tool,...options})}})},commands:{register(){}},workingDirectory:{get:()=>process.cwd()},on:(event,fn)=>events.set(event,fn)},config)
   assert.equal(tools.length,1)
+  assert.equal(tools[0].when({agent}),true)
   config.transport='acp'
-  await assert.rejects(tools[0].execute({prompt:'must never dispatch'},{}),/not enabled/)
-  events.get('agent/created')({agent})
-  assert.equal(tools.length,1,'the ACP path never registers another agent tool')
+  await assert.rejects(tools[0].execute({prompt:'must never dispatch'},{agent}),/not enabled/)
+  assert.equal(tools[0].when({agent}),false)
   await events.get('dispose')()
 })
